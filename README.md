@@ -1,79 +1,81 @@
 # Databricks Lakehouse: Brazilian Companies Big Data Platform
 
+*[Ler em Português](README.pt-br.md)*
+
 [![Databricks](https://img.shields.io/badge/Platform-Databricks-FF3621?logo=databricks&logoColor=white)](https://databricks.com/)
 [![Delta Lake](https://img.shields.io/badge/Storage-Delta%20Lake-00ADD8?logo=apachespark&logoColor=white)](https://delta.io/)
 [![PySpark](https://img.shields.io/badge/Engine-PySpark%203.5+-E25A1C?logo=apachespark&logoColor=white)](https://spark.apache.org/)
 [![Unity Catalog](https://img.shields.io/badge/Governance-Unity%20Catalog-0284C7)](https://www.databricks.com/product/unity-catalog)
-[![Architecture](https://img.shields.io/badge/Architecture-Medallion%20(Bronze%20%7C%20Silver%20%7C%20Gold)-brightgreen)](#2-arquitetura-medalhao-no-databricks)
+[![Architecture](https://img.shields.io/badge/Architecture-Medallion%20(Bronze%20%7C%20Silver%20%7C%20Gold)-brightgreen)](#2-medallion-architecture-on-databricks)
 
-Plataforma de Engenharia de Dados em larga escala construída no **Databricks**, implementando uma **Arquitetura Medalhão (Bronze, Silver, Gold)** e **Modelagem Dimensional (Star Schema)** sobre a base de dados abertos de **CNPJ da Receita Federal do Brasil (RFB)** — abrangendo mais de **55 milhões de registros** de empresas, estabelecimentos e quadros societários.
-
----
-
-## 1. Sumario Executivo
-
-A base de dados de CNPJs da Receita Federal é um dos datasets públicos mais volumosos e complexos do Brasil (~15 GB compactados). Este projeto demonstra como estruturar uma plataforma analítica moderna e de alta performance no **Databricks Lakehouse**, aplicando padrões corporativos de governança, processamento distribuído resiliente e otimização de custos e I/O.
-
-### Principais Competencias Demonstradas no Databricks:
-- Processamento Distribuido em Escala: Ingestão e transformação de dezenas de milhões de linhas com PySpark.
-- Delta Lake Avancado: Idempotência com `MERGE INTO` (Upsert), `OPTIMIZE`, `Z-ORDER BY`, e `Delta Time Travel`.
-- Governanca com Unity Catalog: Organização de 3 camadas (`cnpj_lakehouse.bronze/silver/gold`) e gerenciamento de arquivos brutos via Volumes.
-- Modelagem Dimensional (Kimball): Star Schema com Fatos particionadas e Dimensões enriquecidas via Broadcast Joins.
-- Resolucao de Gargalos de Performance: Mitigação de Data Skew com Adaptive Query Execution (AQE) e eliminação de shuffles desnecessários.
-- Orquestracao no Databricks: Pipeline automatizado de ponta a ponta via Databricks Workflows (DAG).
+Large-scale Data Engineering platform built on **Databricks**, implementing a **Medallion Architecture (Bronze, Silver, Gold)** and **Dimensional Modeling (Star Schema)** over the **Brazilian Federal Revenue Service (RFB) open CNPJ dataset** — covering over **55 million records** of companies, establishments, and corporate ownership structures.
 
 ---
 
-## 2. Arquitetura Medalhao no Databricks
+## 1. Executive Summary
+
+The Federal Revenue CNPJ database is one of the largest and most complex public datasets in Brazil (~15 GB compressed). This project demonstrates how to architect a modern, high-performance analytics platform on the **Databricks Lakehouse**, applying enterprise governance standards, resilient distributed processing, and cost/I/O optimization.
+
+### Key Databricks Competencies Demonstrated:
+- **Distributed Processing at Scale:** Ingestion and transformation of tens of millions of rows with PySpark.
+- **Advanced Delta Lake:** Idempotency with `MERGE INTO` (Upsert), `OPTIMIZE`, `Z-ORDER BY`, and `Delta Time Travel`.
+- **Governance with Unity Catalog:** 3-layer organization (`cnpj_lakehouse.bronze/silver/gold`) and raw file management via Volumes.
+- **Dimensional Modeling (Kimball):** Star Schema with partitioned Fact tables and Dimensions enriched via Broadcast Joins.
+- **Performance Bottleneck Resolution:** Data Skew mitigation with Adaptive Query Execution (AQE) and elimination of unnecessary shuffles.
+- **Orchestration on Databricks:** End-to-end automated pipeline via Databricks Workflows (DAG).
+
+---
+
+## 2. Medallion Architecture on Databricks
 
 ```mermaid
 flowchart TD
     subgraph Landing ["1. Landing Zone (Unity Catalog Volumes)"]
-        Raw["Arquivos Brutos RFB (.csv / .zip)\nDelimitador: ';' | Encoding: ISO-8859-1"]
+        Raw["RFB Raw Files (.csv / .zip)\nDelimiter: ';' | Encoding: ISO-8859-1"]
     end
 
-    subgraph Bronze ["2. Camada Bronze (Raw Ingestion)"]
+    subgraph Bronze ["2. Bronze Layer (Raw Ingestion)"]
         B_Emp["bronze.bronze_empresas"]
         B_Est["bronze.bronze_estabelecimentos"]
         B_Soc["bronze.bronze_socios"]
-        B_Dom["bronze.tabelas_dominio (CNAE, Municipios, etc.)"]
+        B_Dom["bronze.tabelas_dominio (CNAE, Municipalities, etc.)"]
         Raw -->|01_bronze_ingestion.py\nSchema Enforcement + Audit Cols| Bronze
     end
 
-    subgraph Silver ["3. Camada Silver (Enriched & Conformed)"]
-        S_Emp["silver.silver_empresas\n(Capital Social tipado, Porte decodificado)"]
-        S_Est["silver.silver_estabelecimentos\n(Datas formatadas, CNPJ 14d, Broadcast Joins)"]
-        S_Soc["silver.silver_socios\n(Faixa etaria e tipo de socio)"]
+    subgraph Silver ["3. Silver Layer (Enriched & Conformed)"]
+        S_Emp["silver.silver_empresas\n(Typed Share Capital, Decoded Company Size)"]
+        S_Est["silver.silver_estabelecimentos\n(Formatted Dates, 14-digit CNPJ, Broadcast Joins)"]
+        S_Soc["silver.silver_socios\n(Age Bracket & Partner Type)"]
         Bronze -->|02_silver_transformations.py\nData Cleaning + MERGE + Z-ORDER| Silver
     end
 
-    subgraph Gold ["4. Camada Gold (Star Schema & Business KPIs)"]
+    subgraph Gold ["4. Gold Layer (Star Schema & Business KPIs)"]
         D_Emp["gold.dim_empresa"]
         D_Cnae["gold.dim_cnae"]
         D_Loc["gold.dim_localizacao"]
-        F_Est["gold.fato_estabelecimentos\n(Particionada por UF / Z-Ordered)"]
+        F_Est["gold.fato_estabelecimentos\n(Partitioned by UF / Z-Ordered)"]
         KPI1["gold.kpi_demografia_setorial_uf"]
         KPI2["gold.kpi_taxa_sobrevivencia_porte_cnae"]
         Silver -->|03_gold_star_schema.py\nDimensional Modeling| Gold
     end
 
     subgraph Serving ["5. Analytics & Serving"]
-        DBSQL["Databricks SQL / Dashboards\nQueries de Inteligencia de Mercado"]
+        DBSQL["Databricks SQL / Dashboards\nMarket Intelligence Queries"]
         Gold -->|04_business_analytics_kpis.sql| Serving
     end
 ```
 
 ---
 
-## 3. Modelo Dimensional (Star Schema)
+## 3. Dimensional Model (Star Schema)
 
-A camada Gold implementa o modelo estrela para viabilizar consultas analíticas com tempos de resposta rápidos:
+The Gold layer implements a star schema to enable fast analytical query response times:
 
 ```mermaid
 erDiagram
-    dim_empresa ||--o{ fato_estabelecimentos : "possui estabelecimentos"
-    dim_cnae ||--o{ fato_estabelecimentos : "classifica atividade"
-    dim_localizacao ||--o{ fato_estabelecimentos : "localiza geograficamente"
+    dim_empresa ||--o{ fato_estabelecimentos : "has establishments"
+    dim_cnae ||--o{ fato_estabelecimentos : "classifies activity"
+    dim_localizacao ||--o{ fato_estabelecimentos : "locates geographically"
 
     dim_empresa {
         string sk_empresa PK
@@ -119,42 +121,43 @@ erDiagram
 
 ---
 
-## 4. Estrutura do Repositorio
+## 4. Repository Structure
 
 ```text
 databricks-cnpj-lakehouse/
 ├── notebooks/
-│   ├── 00_environment_setup.py         # Criacao de Catalogos, Schemas e Volumes no Unity Catalog
-│   ├── 01_bronze_ingestion.py          # Ingestao raw com schema explicito e metadados de linhagem
-│   ├── 02_silver_transformations.py     # Limpeza, tipagem, broadcast joins, MERGE e Z-ORDER
-│   ├── 03_gold_star_schema.py          # Modelagem dimensional Star Schema e datamarts agregados
-│   ├── 04_business_analytics_kpis.sql  # Consultas analiticas prontas para Databricks SQL
-│   └── 05_performance_benchmarking.py  # Testes de tuning, mitigacao de Skew e Data Skipping
+│   ├── 00_environment_setup.py         # Creation of Catalogs, Schemas, and Volumes in Unity Catalog
+│   ├── 01_bronze_ingestion.py          # Raw ingestion with explicit schema and lineage metadata
+│   ├── 02_silver_transformations.py     # Cleaning, typing, broadcast joins, MERGE, and Z-ORDER
+│   ├── 03_gold_star_schema.py          # Dimensional Star Schema modeling and aggregated datamarts
+│   ├── 04_business_analytics_kpis.sql  # Analytical queries ready for Databricks SQL
+│   └── 05_performance_benchmarking.py  # Tuning tests, Skew mitigation, and Data Skipping
 ├── pipelines/
-│   └── workflow_job_config.json        # Definicao de DAG do Databricks Workflows (Jobs)
+│   └── workflow_job_config.json        # Databricks Workflows (Jobs) DAG definition
 ├── sample_data/
-│   ├── generate_sample_data.py         # Gerador de dados sinteticos para testes rapidos
-│   └── raw_files/                      # Amostra gerada no formato oficial da Receita Federal
-└── README.md                           # Documentacao completa do projeto
+│   ├── generate_sample_data.py         # Synthetic data generator for quick tests
+│   └── raw_files/                      # Sample generated in the official Federal Revenue format
+├── README.md                           # Project documentation (English)
+└── README.pt-br.md                     # Project documentation (Portuguese)
 ```
 
 ---
 
-## 5. Engenharia de Performance & Decisoes Tecnicas no Databricks
+## 5. Performance Engineering & Technical Decisions on Databricks
 
-| Desafio Tecnico | Solucao Aplicada no Databricks | Beneficio / Impacto |
+| Technical Challenge | Solution Applied on Databricks | Benefit / Impact |
 |---|---|---|
-| Arquivos CSV extensos sem cabecalho e tipagem fraca | Explicit Schema Enforcement no PySpark | Evita varredura dupla dos arquivos para inferência, reduzindo o tempo de ingestão em ~60%. |
-| Joins de 50M de linhas com tabelas de dominio (CNAE, Municipios) | Broadcast Hash Joins (`broadcast()`) | Elimina a etapa de Shuffle pela rede para tabelas menores que o threshold de broadcast. |
-| Data Skew em grandes centros (Ex: Sao Paulo concentra >30% das empresas) | Adaptive Query Execution (AQE Skew Join) | O Spark subdivide automaticamente partições assimétricas em tempo de execução, prevenindo nós lentos. |
-| Consultas analiticas filtradas por UF e CNAE | Particionamento por UF + Delta Z-ORDER | Ativa o Data Skipping, lendo até 85% menos arquivos de dados nos nós executores. |
-| Carga incremental sem duplicar registros | Delta Lake `MERGE INTO` (Upsert) | Garante idempotência e consistência nos dados sem necessidade de recriar tabelas do zero. |
+| Large headerless CSV files with weak typing | Explicit Schema Enforcement in PySpark | Avoids scanning files twice for schema inference, cutting ingestion time by ~60%. |
+| Joining 50M rows with lookup/domain tables (CNAE, Municipalities) | Broadcast Hash Joins (`broadcast()`) | Eliminates network Shuffle for lookup tables smaller than the broadcast threshold. |
+| Data Skew in major economic hubs (e.g., São Paulo accounts for >30% of companies) | Adaptive Query Execution (AQE Skew Join) | Spark automatically splits skewed partitions at runtime, preventing straggler tasks. |
+| Analytical queries filtered by State (UF) and CNAE | Partitioning by UF + Delta Z-ORDER | Enables Data Skipping, reading up to 85% fewer data files on executor nodes. |
+| Incremental loads without duplicating records | Delta Lake `MERGE INTO` (Upsert) | Guarantees idempotency and data consistency without rebuilding tables from scratch. |
 
 ---
 
-## 6. Exemplos de Consultas Analiticas (Databricks SQL)
+## 6. Sample Analytical Queries (Databricks SQL)
 
-### 6.1 Top 10 Setores (CNAE) com Maior Volume de Abertura nos Ultimos Anos:
+### 6.1 Top 10 Sectors (CNAE) with the Highest Opening Volume in Recent Years:
 ```sql
 SELECT 
     c.descricao_cnae,
@@ -169,7 +172,7 @@ ORDER BY total_aberturas DESC
 LIMIT 10;
 ```
 
-### 6.2 Sobrevivencia Media de Micro e Pequenas Empresas (PME) por Macro-Setor:
+### 6.2 Average Survival of Micro and Small Enterprises (SMEs) by Macro-Sector:
 ```sql
 SELECT 
     c.macro_setor,
@@ -187,20 +190,20 @@ ORDER BY media_anos_sobrevivencia ASC;
 
 ---
 
-## 7. Instrucoes de Execucao
+## 7. Execution Instructions
 
-### Opcao A: Execucao no Databricks
-1. **Importar o Repositorio**:
-   - No Workspace do Databricks, acesse **Workspace > Repos > Add Repo** e insira a URL do repositório:
+### Option A: Running on Databricks
+1. **Import the Repository**:
+   - In the Databricks Workspace, go to **Workspace > Repos > Add Repo** and enter the repository URL:
      `https://github.com/aj1no/databricks-cnpj-lakehouse`
-2. **Executar o Setup de Governanca**:
-   - Execute o notebook `notebooks/00_environment_setup.py` para criar o catálogo `cnpj_lakehouse`, schemas e volumes no Unity Catalog.
-3. **Carregar os Arquivos de Entrada**:
-   - Faça upload dos arquivos da RFB (ou da amostra gerada) para `/Volumes/cnpj_lakehouse/bronze/raw_landing/`.
-4. **Executar a Pipeline**:
-   - Execute os notebooks sequencialmente (`01_bronze_ingestion.py` -> `02_silver_transformations.py` -> `03_gold_star_schema.py`) ou importe a DAG via `pipelines/workflow_job_config.json`.
+2. **Run Governance Setup**:
+   - Execute notebook `notebooks/00_environment_setup.py` to create the `cnpj_lakehouse` catalog, schemas, and volumes in Unity Catalog.
+3. **Upload Input Files**:
+   - Upload the RFB files (or the generated sample) to `/Volumes/cnpj_lakehouse/bronze/raw_landing/`.
+4. **Run the Pipeline**:
+   - Execute the notebooks sequentially (`01_bronze_ingestion.py` -> `02_silver_transformations.py` -> `03_gold_star_schema.py`) or import the DAG via `pipelines/workflow_job_config.json`.
 
-### Opcao B: Teste Local de Geracao de Dados
+### Option B: Local Sample Data Generation Test
 ```bash
 python sample_data/generate_sample_data.py
 ```
